@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEM-Measure — Browser SEM &amp; Microscope Image Analyzer</title>
+  <style>
+    :root { --bg:#080d1a; --panel:#10182b; --panel2:#0b1222; --border:#233256; --text:#eef2ff; --muted:#94a3b8; --accent:#38bdf8; --good:#34d399; --warn:#facc15; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; background:radial-gradient(circle at top,#111c38 0%,var(--bg) 68%); color:var(--text); min-height:100vh; padding:16px; }
+    .container { max-width:1380px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:13px 18px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .logo { width:38px; height:38px; border-radius:10px; background:linear-gradient(135deg,#06b6d4,#8b5cf6); display:grid; place-items:center; font-weight:900; font-size:0.82rem; }
+    .brand h1 { font-size:1.1rem; font-weight:800; }
+    .brand p { font-size:0.77rem; color:var(--muted); margin-top:2px; }
+    .actions { display:flex; gap:7px; flex-wrap:wrap; }
+    button { background:#182342; color:var(--text); border:1px solid #324578; border-radius:9px; padding:7px 11px; font-size:0.78rem; font-weight:700; cursor:pointer; }
+    button:hover { background:#243462; border-color:#60a5fa; }
+    button.active { background:#4f46e5; border-color:#818cf8; color:#fff; }
+    button.primary { background:#0284c7; border-color:#38bdf8; color:#fff; }
+    button.lang-btn { background:#0f2942; border-color:#38bdf8; color:#7dd3fc; }
+    .workspace { display:grid; grid-template-columns:330px 1fr; gap:14px; align-items:start; }
+    .sidebar, .main-col { display:flex; flex-direction:column; gap:12px; min-width:0; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:14px 16px; }
+    .card h2 { font-size:0.78rem; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:#93c5fd; margin-bottom:10px; display:flex; justify-content:space-between; }
+    .dropzone { border:2px dashed #334a82; border-radius:12px; padding:14px 10px; text-align:center; background:var(--panel2); cursor:pointer; margin-bottom:8px; }
+    .dropzone:hover { border-color:#38bdf8; }
+    .dropzone strong { display:block; font-size:0.83rem; margin-bottom:3px; }
+    .dropzone span { font-size:0.72rem; color:var(--muted); }
+    #imgInput { display:none; }
+    .tool-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:9px; }
+    .field { margin-bottom:8px; }
+    .field label { display:flex; justify-content:space-between; font-size:0.74rem; color:#cbd5e1; margin-bottom:3px; }
+    .field input[type="number"], .field select { width:100%; background:#0c1427; color:#fff; border:1px solid #324578; border-radius:7px; padding:5px 8px; font-size:0.77rem; }
+    .field input[type="range"] { width:100%; accent-color:#38bdf8; }
+    .canvas-box { position:relative; border-radius:11px; overflow:hidden; border:1px solid #223257; background:#050810; }
+    canvas#semCanvas { width:100%; height:460px; display:block; cursor:crosshair; }
+    .status-strip { margin-top:8px; padding:7px 11px; border-radius:8px; background:var(--panel2); border:1px solid #1e2d50; font-family:ui-monospace,monospace; font-size:0.75rem; color:#fde68a; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+    .kpi { background:var(--panel2); border:1px solid #1f2e52; border-radius:10px; padding:9px 8px; text-align:center; }
+    .kpi span { display:block; font-size:0.68rem; color:var(--muted); margin-bottom:3px; }
+    .kpi strong { font-size:0.95rem; font-family:ui-monospace,monospace; color:#7dd3fc; }
+    .charts-row { display:grid; grid-template-columns:1.3fr 1fr; gap:12px; }
+    canvas.mini-chart { width:100%; height:200px; display:block; background:#060b16; border-radius:9px; border:1px solid #1e2d50; }
+    @media (max-width:980px) { .workspace, .charts-row { grid-template-columns:1fr; } .kpi-grid { grid-template-columns:repeat(2,1fr); } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">SEM</div>
+        <div>
+          <h1 id="uiTitle">SEM-Measure — Browser SEM &amp; Optical Microscope Image Analyzer</h1>
+          <p id="uiSub">100% Client-Side • Scale Calibration • Droplet/Fiber Diameter Distribution (Dn, Dw, PDI) • Auto Porosity % • Orientation Rose Plot</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="exportPngBtn" class="primary">📷 Export Annotated PNG</button>
+        <button id="exportCsvBtn">📊 Export Measurements CSV</button>
+        <button id="langBtn" class="lang-btn">TR / EN</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <div class="sidebar">
+        <div class="card">
+          <h2 id="uiImgHdr">1. Load Micrograph</h2>
+          <div class="dropzone" id="dropzone">
+            <strong id="uiDropMain">Drop SEM / Microscope Image</strong>
+            <span id="uiDropSub">PNG, JPG, WebP • Runs 100% locally in your browser</span>
+            <input type="file" id="imgInput" accept="image/*" />
+          </div>
+          <button id="demoBtn" class="primary" style="width:100%;">🔬 Load Synthetic Polymer SEM Demo</button>
+        </div>
+
+        <div class="card">
+          <h2 id="uiCalHdr">2. Scale Bar &amp; Measurement Mode</h2>
+          <div class="tool-grid">
+            <button id="modeCalBtn">📏 1. Set Scale</button>
+            <button id="modeMeasBtn" class="active">📐 2. Measure</button>
+          </div>
+          <div class="field">
+            <label><span id="lblKnownLen">Known Scale Bar Length</span><strong id="scaleShow">0.080 µm/px</strong></label>
+            <div style="display:grid;grid-template-columns:1fr 80px;gap:6px;">
+              <input type="number" id="scaleVal" value="10" min="0.01" step="0.5" />
+              <select id="scaleUnit"><option value="µm">µm</option><option value="nm">nm</option><option value="mm">mm</option></select>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
+            <button id="undoBtn">↩ Undo Last</button>
+            <button id="clearMeasBtn">🗑️ Clear All</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 id="uiPorHdr">3. Auto Porosity / Dark Phase %</h2>
+          <div class="field">
+            <label><span id="lblPorOn">Highlight Dark Pores / Voids</span><input type="checkbox" id="chkPorosity" /></label>
+          </div>
+          <div class="field">
+            <label><span id="lblThresh">Grayscale Threshold</span><strong id="threshVal">65</strong></label>
+            <input type="range" id="threshSlider" min="15" max="180" step="1" value="65" />
+          </div>
+          <div style="font-size:0.75rem;color:#34d399;font-weight:700;" id="porosityResult">Dark Phase / Porosity: —</div>
+        </div>
+      </div>
+
+      <div class="main-col">
+        <div class="card">
+          <h2><span id="uiCanvasHdr">Interactive Micrograph Canvas</span><span id="modeTip" style="color:#fde68a;font-size:0.72rem;">Click &amp; drag across any droplet or fiber</span></h2>
+          <div class="canvas-box">
+            <canvas id="semCanvas"></canvas>
+          </div>
+          <div class="status-strip" id="statusStrip">
+            Ready: Drag across a particle or fiber to measure diameter &amp; orientation angle. Switch to "Set Scale" to calibrate your own SEM scale bar.
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><span id="kCountL">Measurements (N)</span><strong id="kCount">0</strong></div>
+          <div class="kpi"><span id="kDnL">Number Avg (Dn)</span><strong id="kDn">—</strong></div>
+          <div class="kpi"><span id="kDwL">Weight Avg (Dw)</span><strong id="kDw">—</strong></div>
+          <div class="kpi"><span id="kSdL">Std Dev (σ)</span><strong id="kSd">—</strong></div>
+          <div class="kpi"><span id="kPorL">Porosity / Void %</span><strong id="kPor">—</strong></div>
+        </div>
+
+        <div class="charts-row">
+          <div class="card">
+            <h2 id="uiHistHdr">Diameter Distribution Histogram</h2>
+            <canvas id="histCanvas" class="mini-chart"></canvas>
+          </div>
+          <div class="card">
+            <h2 id="uiRoseHdr">Fiber / Feature Orientation Rose Plot (0°–180°)</h2>
+            <canvas id="roseCanvas" class="mini-chart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let lang = 'en';
+    const I18N = {
+      en: {
+        title:'SEM-Measure — Browser SEM & Optical Microscope Image Analyzer',
+        sub:'100% Client-Side • Scale Calibration • Droplet/Fiber Diameter Distribution (Dn, Dw, PDI) • Auto Porosity % • Orientation Rose Plot',
+        expPng:'📷 Export Annotated PNG', expCsv:'📊 Export Measurements CSV', langBtn:'TR / EN',
+        imgHdr:'1. Load Micrograph', dropMain:'Drop SEM / Microscope Image', dropSub:'PNG, JPG, WebP • Runs 100% locally in your browser',
+        demo:'🔬 Load Synthetic Polymer SEM Demo', calHdr:'2. Scale Bar & Measurement Mode',
+        modeCal:'📏 1. Set Scale', modeMeas:'📐 2. Measure', knownLen:'Known Scale Bar Length',
+        undo:'↩ Undo Last', clear:'🗑️ Clear All', porHdr:'3. Auto Porosity / Dark Phase %',
+        porOn:'Highlight Dark Pores / Voids', thresh:'Grayscale Threshold',
+        canvasHdr:'Interactive Micrograph Canvas',
+        tipCal:'Click & drag along your image scale bar to calibrate',
+        tipMeas:'Click & drag across any droplet or fiber to measure diameter & angle',
+        kCount:'Measurements (N)', kDn:'Number Avg (Dn)', kDw:'Weight Avg (Dw)', kSd:'Std Dev (σ)', kPor:'Porosity / Void %',
+        histHdr:'Diameter Distribution Histogram', roseHdr:'Fiber / Feature Orientation Rose Plot (0°–180°)'
+      },
+      tr: {
+        title:'SEM-Measure — Tarayıcıda SEM & Optik Mikroskop Görüntü Analizörü',
+        sub:'%100 Tarayıcı İçi • Ölçek Kalibrasyonu • Çap Dağılımı (Dn, Dw, PDI) • Otomatik Gözeneklilik % • Fiber Yönlenme Gül Diyagramı',
+        expPng:'📷 İşaretli PNG Kaydet', expCsv:'📊 Ölçüm CSV İndir', langBtn:'EN / TR',
+        imgHdr:'1. Mikrograf Yükle', dropMain:'SEM / Mikroskop Görüntüsü Sürükleyin', dropSub:'PNG, JPG, WebP • Tamamen bilgisayarınızda işlenir',
+        demo:'🔬 Sentetik Polimer SEM Demosu Yükle', calHdr:'2. Ölçek Çubuğu & Ölçüm Modu',
+        modeCal:'📏 1. Ölçek Ayarla', modeMeas:'📐 2. Ölçüm Yap', knownLen:'Bilinen Ölçek Çubuğu Uzunluğu',
+        undo:'↩ Sonuncuyu Geri Al', clear:'🗑️ Tümünü Temizle', porHdr:'3. Otomatik Gözeneklilik / Koyu Faz %',
+        porOn:'Koyu Gözenekleri / Boşlukları Vurgula', thresh:'Gri Ton Eşiği',
+        canvasHdr:'Etkileşimli Mikrograf Alanı',
+        tipCal:'Kalibrasyon için görüntünüzdeki ölçek çubuğu boyunca sürükleyin',
+        tipMeas:'Çap ve açı ölçmek için herhangi bir damlacık veya fiber boyunca sürükleyin',
+        kCount:'Ölçüm Sayısı (N)', kDn:'Sayıca Ort. (Dn)', kDw:'Ağırlıkça Ort. (Dw)', kSd:'Std Sapma (σ)', kPor:'Gözeneklilik %',
+        histHdr:'Çap Dağılım Histogramı', roseHdr:'Fiber / Yapı Yönlenme Gül Diyagramı (0°–180°)'
+      }
+    };
+
+    const canvas = document.getElementById('semCanvas');
+    const ctx = canvas.getContext('2d');
+    const offCanvas = document.createElement('canvas');
+    const offCtx = offCanvas.getContext('2d');
+
+    let imgW = 900, imgH = 540;
+    let mode = 'measure'; // 'calibrate' | 'measure'
+    let umPerPx = 10 / 125; // calibrated for synthetic demo (125 px = 10 um)
+    let scaleLine = { x1: 720, y1: 495, x2: 845, y2: 495 };
+    let measurements = []; // { x1, y1, x2, y2, lenUm, angleDeg }
+    let dragStart = null, dragCurr = null;
+    let porosityPct = null;
+
+    // Generate realistic synthetic polymer composite SEM micrograph (PA6 droplets + GF/CF + dark voids + 10 um bar)
+    function loadSyntheticSEM() {
+      imgW = 900; imgH = 540;
+      offCanvas.width = imgW; offCanvas.height = imgH;
+      // Base grainy SEM grayscale matrix
+      const imgData = offCtx.createImageData(imgW, imgH);
+      for (let i = 0; i < imgData.data.length; i += 4) {
+        const g = 92 + Math.floor(Math.random() * 28);
+        imgData.data[i] = g; imgData.data[i + 1] = g; imgData.data[i + 2] = g + 2; imgData.data[i + 3] = 255;
+      }
+      offCtx.putImageData(imgData, 0, 0);
+
+      // Draw bright elongated fibers
+      const fibers = [[110,120,280,170,22],[420,90,620,150,26],[210,360,410,410,20],[580,310,770,260,24],[660,120,820,185,18]];
+      fibers.forEach(([x1,y1,x2,y2,w]) => {
+        offCtx.strokeStyle = '#d4d4d8'; offCtx.lineWidth = w; offCtx.lineCap = 'round';
+        offCtx.beginPath(); offCtx.moveTo(x1,y1); offCtx.lineTo(x2,y2); offCtx.stroke();
+        offCtx.strokeStyle = '#fafafa'; offCtx.lineWidth = w * 0.25;
+        offCtx.beginPath(); offCtx.moveTo(x1,y1-3); offCtx.lineTo(x2,y2-3); offCtx.stroke();
+      });
+
+      // Draw dispersed PA6 droplets (bright spheres with dark debonding rims)
+      const drops = [[180,250,24],[310,280,18],[480,240,28],[540,180,15],[350,150,21],[640,390,22],[140,420,19],[470,440,16],[750,370,25],[260,110,17],[390,320,20],[600,220,14]];
+      drops.forEach(([x,y,r]) => {
+        offCtx.fillStyle = '#18181b'; offCtx.beginPath(); offCtx.arc(x,y,r+3,0,Math.PI*2); offCtx.fill();
+        const gr = offCtx.createRadialGradient(x-r*0.3,y-r*0.3,r*0.1,x,y,r);
+        gr.addColorStop(0,'#f4f4f5'); gr.addColorStop(0.7,'#a1a1aa'); gr.addColorStop(1,'#52525b');
+        offCtx.fillStyle = gr; offCtx.beginPath(); offCtx.arc(x,y,r,0,Math.PI*2); offCtx.fill();
+      });
+
+      // Draw dark pull-out cavities / pores
+      [[240,310,16],[510,330,19],[700,200,15],[160,190,12],[430,380,14],[800,310,17]].forEach(([x,y,r]) => {
+        offCtx.fillStyle = '#111318'; offCtx.beginPath(); offCtx.arc(x,y,r,0,Math.PI*2); offCtx.fill();
+      });
+
+      // Realistic SEM bottom bar with 125px = 10 um scale bar
+      offCtx.fillStyle = '#09090b'; offCtx.fillRect(0, 470, imgW, 70);
+      offCtx.fillStyle = '#e4e4e7'; offCtx.font = '700 14px ui-monospace, monospace';
+      offCtx.fillText('SE   15.0 kV   WD 10.2 mm   ×1,500', 22, 512);
+      offCtx.fillStyle = '#ffffff'; offCtx.fillRect(720, 492, 125, 6);
+      offCtx.fillText('10 µm', 762, 522);
+
+      scaleLine = { x1: 720, y1: 495, x2: 845, y2: 495 };
+      document.getElementById('scaleVal').value = '10';
+      document.getElementById('scaleUnit').value = 'µm';
+      umPerPx = 10 / 125;
+
+      // Seed 6 example measurements so histograms & rose plot shine immediately!
+      measurements = [
+        [156,250,204,250],[292,280,328,280],[452,240,508,240],
+        [420,90,620,150],[210,360,410,410],[580,310,770,260]
+      ].map(([x1,y1,x2,y2]) => makeMeas(x1,y1,x2,y2));
+
+      updateScaleDisplay();
+      computePorosity();
+      renderAll();
+    }
+
+    function makeMeas(x1, y1, x2, y2) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const px = Math.hypot(dx, dy);
+      let deg = (Math.atan2(-dy, dx) * 180) / Math.PI;
+      if (deg < 0) deg += 180;
+      return { x1, y1, x2, y2, px, lenUm: px * umPerPx, angleDeg: deg };
+    }
+
+    function updateScaleDisplay() {
+      const u = document.getElementById('scaleUnit').value;
+      document.getElementById('scaleShow').textContent = `${umPerPx.toFixed(4)} ${u}/px`;
+      measurements.forEach(m => { m.lenUm = m.px * umPerPx; });
+    }
+
+    function computePorosity() {
+      const thresh = Number(document.getElementById('threshSlider').value);
+      const data = offCtx.getImageData(0, 0, imgW, Math.floor(imgH * 0.87)).data; // exclude bottom SEM info bar
+      let dark = 0, total = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        if (gray < thresh) dark++;
+      }
+      porosityPct = (dark / total) * 100;
+      document.getElementById('porosityResult').textContent =
+        (lang === 'tr' ? `Koyu Faz / Gözeneklilik: %${porosityPct.toFixed(2)}` : `Dark Phase / Porosity: ${porosityPct.toFixed(2)}%`);
+      document.getElementById('kPor').textContent = porosityPct.toFixed(1) + '%';
+    }
+
+    function renderCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const W = rect.width || 900, H = rect.height || 460;
+      canvas.width = imgW; canvas.height = imgH;
+      ctx.drawImage(offCanvas, 0, 0);
+
+      // Optional dark-pore threshold overlay
+      if (document.getElementById('chkPorosity').checked) {
+        const thresh = Number(document.getElementById('threshSlider').value);
+        const id = ctx.getImageData(0, 0, imgW, Math.floor(imgH * 0.87));
+        const d = id.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (g < thresh) { d[i] = 239; d[i + 1] = 68; d[i + 2] = 68; }
+        }
+        ctx.putImageData(id, 0, 0);
+      }
+
+      // Draw calibration bar line
+      if (scaleLine) {
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(scaleLine.x1, scaleLine.y1); ctx.lineTo(scaleLine.x2, scaleLine.y2); ctx.stroke();
+      }
+
+      // Draw measurements
+      const u = document.getElementById('scaleUnit').value;
+      measurements.forEach((m, i) => {
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(m.x1, m.y1); ctx.lineTo(m.x2, m.y2); ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(m.x1, m.y1, 3.5, 0, Math.PI * 2); ctx.arc(m.x2, m.y2, 3.5, 0, Math.PI * 2); ctx.fill();
+        const mx = (m.x1 + m.x2) / 2, my = (m.y1 + m.y2) / 2;
+        ctx.fillStyle = 'rgba(6,10,22,0.85)';
+        ctx.fillRect(mx - 34, my - 19, 68, 17);
+        ctx.fillStyle = '#7dd3fc'; ctx.font = '700 11px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(`${m.lenUm.toFixed(2)} ${u}`, mx, my - 6);
+      });
+
+      // Live drag preview
+      if (dragStart && dragCurr) {
+        ctx.strokeStyle = mode === 'calibrate' ? '#facc15' : '#34d399';
+        ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(dragStart.x, dragStart.y); ctx.lineTo(dragCurr.x, dragCurr.y); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    function renderStatsAndCharts() {
+      const u = document.getElementById('scaleUnit').value;
+      const n = measurements.length;
+      document.getElementById('kCount').textContent = n;
+      if (!n) {
+        ['kDn', 'kDw', 'kSd'].forEach(id => document.getElementById(id).textContent = '—');
+      } else {
+        const vals = measurements.map(m => m.lenUm);
+        const dn = vals.reduce((a, b) => a + b, 0) / n;
+        const dw = vals.reduce((a, b) => a + b * b, 0) / Math.max(1e-9, vals.reduce((a, b) => a + b, 0));
+        const sd = Math.sqrt(vals.reduce((a, b) => a + (b - dn) ** 2, 0) / n);
+        document.getElementById('kDn').textContent = `${dn.toFixed(2)} ${u}`;
+        document.getElementById('kDw').textContent = `${dw.toFixed(2)} ${u}`;
+        document.getElementById('kSd').textContent = `±${sd.toFixed(2)} ${u}`;
+      }
+
+      // Histogram
+      const hc = document.getElementById('histCanvas'), hctx = hc.getContext('2d');
+      hc.width = 480; hc.height = 200;
+      hctx.fillStyle = '#060b16'; hctx.fillRect(0, 0, 480, 200);
+      if (n) {
+        const vals = measurements.map(m => m.lenUm);
+        const minV = Math.min(...vals), maxV = Math.max(...vals, minV + 0.5);
+        const bins = 8, counts = new Array(bins).fill(0);
+        vals.forEach(v => { const bi = Math.min(bins - 1, Math.floor(((v - minV) / (maxV - minV + 1e-6)) * bins)); counts[bi]++; });
+        const maxC = Math.max(...counts, 1);
+        const bw = 390 / bins;
+        counts.forEach((c, i) => {
+          const bh = (c / maxC) * 135;
+          hctx.fillStyle = '#38bdf8';
+          hctx.fillRect(46 + i * bw + 4, 165 - bh, bw - 8, bh);
+          hctx.fillStyle = '#94a3b8'; hctx.font = '10px ui-monospace, monospace'; hctx.textAlign = 'center';
+          const lbl = (minV + ((i + 0.5) / bins) * (maxV - minV)).toFixed(1);
+          hctx.fillText(lbl, 46 + (i + 0.5) * bw, 182);
+        });
+      }
+
+      // Rose Plot (Orientation 0-180 deg)
+      const rc = document.getElementById('roseCanvas'), rctx = rc.getContext('2d');
+      rc.width = 340; rc.height = 200;
+      rctx.fillStyle = '#060b16'; rctx.fillRect(0, 0, 340, 200);
+      const cx = 170, cy = 104, R = 76;
+      rctx.strokeStyle = '#1e2d50';
+      [0.33, 0.66, 1].forEach(f => { rctx.beginPath(); rctx.arc(cx, cy, R * f, 0, Math.PI * 2); rctx.stroke(); });
+      if (n) {
+        const sectors = 12, sc = new Array(sectors).fill(0);
+        measurements.forEach(m => { const si = Math.min(sectors - 1, Math.floor((m.angleDeg / 180) * sectors)); sc[si]++; });
+        const maxS = Math.max(...sc, 1);
+        sc.forEach((c, i) => {
+          if (!c) return;
+          const a1 = -(i / sectors) * Math.PI, a2 = -((i + 1) / sectors) * Math.PI;
+          const rr = (c / maxS) * R;
+          rctx.fillStyle = 'rgba(52,211,153,0.65)';
+          [0, Math.PI].forEach(off => {
+            rctx.beginPath(); rctx.moveTo(cx, cy); rctx.arc(cx, cy, rr, a1 + off, a2 + off, true); rctx.closePath(); rctx.fill();
+          });
+        });
+      }
+    }
+
+    function renderAll() { renderCanvas(); renderStatsAndCharts(); }
+
+    function canvasPt(e) {
+      const r = canvas.getBoundingClientRect();
+      return { x: ((e.clientX - r.left) / r.width) * imgW, y: ((e.clientY - r.top) / r.height) * imgH };
+    }
+
+    canvas.addEventListener('pointerdown', e => { dragStart = dragCurr = canvasPt(e); });
+    canvas.addEventListener('pointermove', e => { if (dragStart) { dragCurr = canvasPt(e); renderCanvas(); } });
+    window.addEventListener('pointerup', () => {
+      if (!dragStart || !dragCurr) return;
+      const px = Math.hypot(dragCurr.x - dragStart.x, dragCurr.y - dragStart.y);
+      if (px > 4) {
+        if (mode === 'calibrate') {
+          scaleLine = { x1: dragStart.x, y1: dragStart.y, x2: dragCurr.x, y2: dragCurr.y };
+          const known = parseFloat(document.getElementById('scaleVal').value) || 10;
+          umPerPx = known / px;
+          updateScaleDisplay();
+          mode = 'measure'; syncModeUI();
+        } else {
+          const m = makeMeas(dragStart.x, dragStart.y, dragCurr.x, dragCurr.y);
+          measurements.push(m);
+          const u = document.getElementById('scaleUnit').value;
+          document.getElementById('statusStrip').textContent = `#${measurements.length}: ${m.lenUm.toFixed(2)} ${u} (${m.angleDeg.toFixed(1)}°)`;
+        }
+      }
+      dragStart = dragCurr = null;
+      renderAll();
+    });
+
+    function syncModeUI() {
+      document.getElementById('modeCalBtn').classList.toggle('active', mode === 'calibrate');
+      document.getElementById('modeMeasBtn').classList.toggle('active', mode === 'measure');
+      document.getElementById('modeTip').textContent = mode === 'calibrate' ? I18N[lang].tipCal : I18N[lang].tipMeas;
+    }
+
+    function loadUserImage(file) {
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => {
+        imgW = Math.min(1200, im.naturalWidth);
+        imgH = Math.round(im.naturalHeight * (imgW / im.naturalWidth));
+        offCanvas.width = imgW; offCanvas.height = imgH;
+        offCtx.drawImage(im, 0, 0, imgW, imgH);
+        measurements = []; scaleLine = null;
+        mode = 'calibrate'; syncModeUI();
+        computePorosity(); renderAll();
+        URL.revokeObjectURL(url);
+      };
+      im.src = url;
+    }
+
+    const dz = document.getElementById('dropzone'), ii = document.getElementById('imgInput');
+    dz.addEventListener('click', () => ii.click());
+    ii.addEventListener('change', e => { if (e.target.files[0]) loadUserImage(e.target.files[0]); });
+    dz.addEventListener('dragover', e => e.preventDefault());
+    dz.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) loadUserImage(e.dataTransfer.files[0]); });
+
+    document.getElementById('demoBtn').addEventListener('click', loadSyntheticSEM);
+    document.getElementById('modeCalBtn').addEventListener('click', () => { mode = 'calibrate'; syncModeUI(); });
+    document.getElementById('modeMeasBtn').addEventListener('click', () => { mode = 'measure'; syncModeUI(); });
+    document.getElementById('scaleVal').addEventListener('input', () => {
+      if (scaleLine) {
+        const px = Math.hypot(scaleLine.x2 - scaleLine.x1, scaleLine.y2 - scaleLine.y1);
+        umPerPx = (parseFloat(document.getElementById('scaleVal').value) || 10) / px;
+        updateScaleDisplay(); renderAll();
+      }
+    });
+    document.getElementById('scaleUnit').addEventListener('change', () => { updateScaleDisplay(); renderAll(); });
+    document.getElementById('undoBtn').addEventListener('click', () => { measurements.pop(); renderAll(); });
+    document.getElementById('clearMeasBtn').addEventListener('click', () => { measurements = []; renderAll(); });
+    document.getElementById('chkPorosity').addEventListener('change', () => renderCanvas());
+    document.getElementById('threshSlider').addEventListener('input', e => {
+      document.getElementById('threshVal').textContent = e.target.value;
+      computePorosity(); renderCanvas();
+    });
+
+    document.getElementById('exportPngBtn').addEventListener('click', () => {
+      const a = document.createElement('a'); a.download = `sem-measure-${Date.now()}.png`;
+      a.href = canvas.toDataURL('image/png'); a.click();
+    });
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const u = document.getElementById('scaleUnit').value;
+      const rows = [`ID,Length_${u},Angle_deg,Length_px`];
+      measurements.forEach((m, i) => rows.push(`${i + 1},${m.lenUm.toFixed(3)},${m.angleDeg.toFixed(1)},${m.px.toFixed(1)}`));
+      const a = document.createElement('a'); a.download = `sem-measurements-${Date.now()}.csv`;
+      a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' })); a.click();
+    });
+
+    document.getElementById('langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'tr' : 'en'; syncLang(); computePorosity(); });
+    function syncLang() {
+      const t = I18N[lang];
+      document.getElementById('uiTitle').textContent = t.title;
+      document.getElementById('uiSub').textContent = t.sub;
+      document.getElementById('exportPngBtn').textContent = t.expPng;
+      document.getElementById('exportCsvBtn').textContent = t.expCsv;
+      document.getElementById('langBtn').textContent = t.langBtn;
+      document.getElementById('uiImgHdr').textContent = t.imgHdr;
+      document.getElementById('uiDropMain').textContent = t.dropMain;
+      document.getElementById('uiDropSub').textContent = t.dropSub;
+      document.getElementById('demoBtn').textContent = t.demo;
+      document.getElementById('uiCalHdr').textContent = t.calHdr;
+      document.getElementById('modeCalBtn').textContent = t.modeCal;
+      document.getElementById('modeMeasBtn').textContent = t.modeMeas;
+      document.getElementById('lblKnownLen').textContent = t.knownLen;
+      document.getElementById('undoBtn').textContent = t.undo;
+      document.getElementById('clearMeasBtn').textContent = t.clear;
+      document.getElementById('uiPorHdr').textContent = t.porHdr;
+      document.getElementById('lblPorOn').textContent = t.porOn;
+      document.getElementById('lblThresh').textContent = t.thresh;
+      document.getElementById('uiCanvasHdr').textContent = t.canvasHdr;
+      document.getElementById('kCountL').textContent = t.kCount;
+      document.getElementById('kDnL').textContent = t.kDn;
+      document.getElementById('kDwL').textContent = t.kDw;
+      document.getElementById('kSdL').textContent = t.kSd;
+      document.getElementById('kPorL').textContent = t.kPor;
+      document.getElementById('uiHistHdr').textContent = t.histHdr;
+      document.getElementById('uiRoseHdr').textContent = t.roseHdr;
+      syncModeUI();
+    }
+
+    syncLang();
+    loadSyntheticSEM();
+  </script>
+</body>
+</html>
